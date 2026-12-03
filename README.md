@@ -4,10 +4,16 @@ Cloud Native Airlines is an observability demo built around a simulated airline.
 This repository is the entrypoint for project docs and local integration via
 Docker Compose. Application code lives in the component repositories.
 
-The demo flies a repeating four-leg tour — **RST → MSP → SFO → ATL → RST** — for a
-single aircraft (`N100CA`) on a controllable simulation clock. **Operations** owns
-the schedule; a **Dispatcher** launches one ephemeral **Flight** container per leg
-as simulated time reaches each departure; each Flight reports its position to
+The demo runs a small airline whose network is driven by customer demand: each
+route carries a daily passenger demand, and the daily timetable (frequencies,
+local-time departures, round-trip rotations) is derived from it. **Operations**
+owns the routes, the fleet (in its database, seeded with eight aircraft; more can
+be bought from its UI), and the assignment of aircraft to rotations: each goes to an
+aircraft that will be at its origin by departure, has the range, and is the right
+size for the passengers. The seed fleet is a rotation short on two routes, so some
+passengers are left behind until you buy aircraft. A **Dispatcher** launches one
+ephemeral **Flight** container per leg, for every aircraft, as simulated time
+reaches each departure; each Flight reports its position to
 **ADS-B** and its departure/arrival to Operations, then exits on landing. Watch it
 on the **Flight Tracker** map, or query ADS-B and Operations directly.
 
@@ -69,7 +75,7 @@ Operations immediately — but launches nothing while the clock is paused. Then:
 1. Open the Flight Tracker at <http://localhost:8090> (or the Simulator UI at
    <http://localhost:8000>).
 2. Press **Play**. The clock advances (default 60×, one tick/second). Use the
-   speed/tick controls to run the tour faster or slower live.
+   speed/tick controls to run the timetable faster or slower live.
 3. As simulated time reaches each leg's departure, the Dispatcher launches a
    Flight container for it. The Flight flies the leg, streams positions to ADS-B
    and a departure/arrival to Operations, then exits on landing; the next leg
@@ -91,8 +97,8 @@ RUN=$(curl -s localhost:8000/clock | python3 -c 'import sys,json;print(json.load
 # ADS-B: latest fleet positions in the run
 curl -s "localhost:18080/api/v1/positions?run_id=$RUN"
 
-# Operations: the aircraft's current location (at an airport, or flying a leg)
-curl -s "localhost:18082/api/v1/aircraft/N100CA?run_id=$RUN"
+# Operations: the fleet, each aircraft's current location (at an airport, or flying a leg)
+curl -s "localhost:18082/api/v1/aircraft?run_id=$RUN"
 
 # Operations: flights in the next 6 hours of simulated time
 curl -s "localhost:18082/api/v1/flights?run_id=$RUN&within=6"
@@ -110,13 +116,30 @@ docker compose exec postgres psql -U adsb -d adsb -c \
 
 ### Run it again
 
-The Dispatcher keeps the tour flying on its own:
+The Dispatcher keeps the timetable flying on its own:
 
 - **Reset in place:** press **Reset** in the Simulator UI (new run id, clock back
   to the start, paused). The Dispatcher notices the new run, re-materializes its
   schedule in Operations, and flies it once you press **Play** again.
 - **Full restart:** `docker compose down && docker compose up -d` (add `-v` to also
   clear the ADS-B and Operations data).
+
+## Run on Kubernetes
+
+Prefer a cluster? Plain manifests live in
+[deploy/kubernetes/](deploy/kubernetes/). The always-on services run as
+Deployments, and the Dispatcher launches **one ephemeral Flight `Job` per leg**
+through the Kubernetes API (`DISPATCHER_LAUNCHER=kubernetes`) — the same
+pod-per-leg story as Compose, as native Jobs you can watch with `kubectl`:
+
+```sh
+kubectl apply -f deploy/kubernetes/
+kubectl -n cloud-native-airlines get jobs -l app=flight -w
+```
+
+The manifests pull `ghcr.io/cloud-native-airlines/*:latest`; see
+[deploy/kubernetes/README.md](deploy/kubernetes/README.md) for port-forwarding the
+UIs, image pull secrets, and teardown.
 
 ## Ports
 
@@ -125,7 +148,7 @@ The Dispatcher keeps the tour flying on its own:
 | Simulator UI | <http://localhost:8000> | `SIM_PORT` |
 | Flight Tracker | <http://localhost:8090> | `FLIGHT_TRACKER_PORT` |
 | ADS-B API | <http://localhost:18080> | `ADSB_PORT` |
-| Operations API | <http://localhost:18082> | `OPERATIONS_PORT` |
+| Operations UI + API | <http://localhost:18082> (UI also at <http://localhost:8090/ops/>) | `OPERATIONS_PORT` |
 | Dispatcher (health) | <http://localhost:18083> | `DISPATCHER_PORT` |
 | NATS monitoring | <http://localhost:8222> | `NATS_MONITOR_PORT` |
 

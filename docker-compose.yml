@@ -48,7 +48,9 @@ services:
     environment:
       # Starts paused: open the UI and press play to run the simulation.
       SIM_START_PAUSED: "true"
-      SIM_START_TIME: "2026-10-06T14:00:00Z"
+      # 10:00Z is 06:00 in New York, when the timetable opens, so no morning
+      # departures are already past when a run starts.
+      SIM_START_TIME: "2026-10-06T10:00:00Z"
       SIM_CLOCK_SPEED: "60"
       SIM_TICK_INTERVAL: "1.0"
       NATS_URL: nats://nats:4222
@@ -124,7 +126,6 @@ services:
       SIM_URL: http://simulator:8000
       OPERATIONS_URL: http://operations:8080
       ADSB_URL: http://adsb:8080
-      AIRCRAFT_ID: N100CA
       # Image the dispatcher launches per leg, and the network it attaches those
       # containers to so they resolve nats/adsb/operations by name.
       FLIGHT_IMAGE: cloud-native-airlines/flight:local

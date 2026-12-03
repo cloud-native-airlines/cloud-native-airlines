@@ -1,0 +1,73 @@
+# NATS: the tick bus. Client on 4222, HTTP monitoring on 8222, and a WebSocket
+# listener on 8080 for the browser (Flight Tracker) — mirrors the compose config.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nats
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: nats
+    app.kubernetes.io/part-of: cloud-native-airlines
+data:
+  nats.conf: |
+    websocket {
+      port: 8080
+      no_tls: true
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nats
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: nats
+    app.kubernetes.io/part-of: cloud-native-airlines
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nats
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nats
+        app.kubernetes.io/part-of: cloud-native-airlines
+    spec:
+      containers:
+        - name: nats
+          image: nats:2.10-alpine
+          args: ["-c", "/etc/nats/nats.conf", "-m", "8222"]
+          ports:
+            - { name: client, containerPort: 4222 }
+            - { name: monitor, containerPort: 8222 }
+            - { name: websocket, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8222 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8222 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - { name: config, mountPath: /etc/nats }
+      volumes:
+        - name: config
+          configMap: { name: nats }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nats
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: nats
+    app.kubernetes.io/part-of: cloud-native-airlines
+spec:
+  selector:
+    app.kubernetes.io/name: nats
+  ports:
+    - { name: client, port: 4222, targetPort: 4222 }
+    - { name: monitor, port: 8222, targetPort: 8222 }
+    - { name: websocket, port: 8080, targetPort: 8080 }

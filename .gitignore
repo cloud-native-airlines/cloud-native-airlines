@@ -1,0 +1,8 @@
+# Local secrets and credentials: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+.DS_Store

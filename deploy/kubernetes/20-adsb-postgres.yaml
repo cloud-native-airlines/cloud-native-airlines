@@ -1,0 +1,59 @@
+# ADS-B's PostgreSQL. Demo-only credentials; storage is an emptyDir, so data is
+# cleared when the pod restarts (fine for a demo — the simulator resets anyway).
+# For durable storage, swap the emptyDir for a PersistentVolumeClaim.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adsb-postgres
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: adsb-postgres
+    app.kubernetes.io/part-of: cloud-native-airlines
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: adsb-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: adsb-postgres
+        app.kubernetes.io/part-of: cloud-native-airlines
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          env:
+            - { name: POSTGRES_DB, value: adsb }
+            - { name: POSTGRES_USER, value: adsb }
+            - { name: POSTGRES_PASSWORD, value: adsb }
+            # Point PGDATA at a subdir so emptyDir's lost+found doesn't block init.
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "adsb", "-d", "adsb"] }
+            initialDelaySeconds: 3
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 20
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adsb-postgres
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: adsb-postgres
+    app.kubernetes.io/part-of: cloud-native-airlines
+spec:
+  selector:
+    app.kubernetes.io/name: adsb-postgres
+  ports:
+    - { name: postgres, port: 5432, targetPort: 5432 }

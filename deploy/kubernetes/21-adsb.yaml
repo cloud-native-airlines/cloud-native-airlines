@@ -1,0 +1,52 @@
+# ADS-B: stores position reports in PostgreSQL; serves latest position, history,
+# and viewport queries.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adsb
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: adsb
+    app.kubernetes.io/part-of: cloud-native-airlines
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: adsb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: adsb
+        app.kubernetes.io/part-of: cloud-native-airlines
+    spec:
+      containers:
+        - name: adsb
+          image: ghcr.io/cloud-native-airlines/adsb:latest
+          env:
+            - { name: DATABASE_URL, value: "postgres://adsb:adsb@adsb-postgres:5432/adsb?sslmode=disable" }
+            - { name: LISTEN_ADDR, value: "0.0.0.0:8080" }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: adsb
+  namespace: cloud-native-airlines
+  labels:
+    app.kubernetes.io/name: adsb
+    app.kubernetes.io/part-of: cloud-native-airlines
+spec:
+  selector:
+    app.kubernetes.io/name: adsb
+  ports:
+    - { name: http, port: 8080, targetPort: http }
